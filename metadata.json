@@ -1,0 +1,8 @@
+{
+  "name": "Crypto Ultimate Cockpit v8.7.2-final-runtime-cleanup",
+  "description": "Unified trading dashboard with dynamic radar, real-time price history charts, and consolidated TensorFlow & Reversal-active architecture (v8.7.2-final-runtime-cleanup).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

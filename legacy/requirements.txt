@@ -1,0 +1,2 @@
+# Gereksiz; bot tamamen Node.js / TypeScript ile çalışmaktadır.
+# Bu dosya ve Python bağımlılıkları aktif çalışma zamanında kullanılmamaktadır.

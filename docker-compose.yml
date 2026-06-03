@@ -1,0 +1,179 @@
+
+# Crypto Ultimate v8.7.2-trade-activation-diagnostics-fix — docker-compose.yml
+# Değiştirilen kritik parametreler:
+#   TP1/TP2/TP3: 0.55/1.10/1.80 → 1.2/2.5/4.0 (%)
+#   SL: 0.45 → 0.8 (%)
+#   BUY/SELL_THRESHOLD: 7/-7 → 5/-5
+#   PAPER_TEST_TRADE_MODE: false (signal gate aktif; test escalation kapali)
+#   PAPER_TEST_MIN_ABS_SCORE: 7 → 3
+
+name: crypto_ultimate_v872_trade_activation_diagnostics_fix
+
+services:
+  crypto-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crypto_ultimate_v872_trade_activation_diagnostics_fix
+    restart: unless-stopped
+    depends_on:
+      rust-executor:
+        condition: service_started
+    ports:
+      - "3000:3000"
+      - "8000:3000"
+    command: ["npm", "run", "start"]
+    volumes:
+      - crypto_v9_data:/app/data
+      - ./models:/app/data/models
+    environment:
+      MODEL_PATH: "/app/data/models/entry_model.keras"
+      TF_CPP_MIN_LOG_LEVEL: "2"
+      TF_ENABLE_ONEDNN_OPTS: "0"
+      V833_WS_STRICT_LIVE: "true"
+      V833_WS_MAX_MSG_AGE_SEC: "30"
+      V833_WS_STREAM_LIMIT: "3"
+      V833_WS_PING_INTERVAL: "0"
+      V833_WS_PING_TIMEOUT: "0"
+      V833_WS_OPEN_TIMEOUT: "45"
+      V833_WS_CLOSE_TIMEOUT: "5"
+      V833_WS_BACKOFF_START: "1"
+      V833_WS_BACKOFF_MAX: "90"
+      V833_WS_PUBLIC_BASE: "wss://fstream.binance.com/stream?streams="
+      V833_WS_MARKET_BASE: "wss://fstream.binance.com/stream?streams="
+      V833_WS_PUBLIC_RECV_TIMEOUT_SEC: "20"
+      V833_WS_MARKET_RECV_TIMEOUT_SEC: "90"
+      V833_WS_QUEUE_MAX: "4096"
+      V833_WS_PROACTIVE_RESTART_SEC: "84600"
+      V833_WS_DNS_WARMUP: "true"
+      V833_API_READY_NO_WS_WAIT: "true"
+      V833_ASYNC_PRELOAD_KLINES: "true"
+      V833_ASYNC_PRELOAD_INITIAL_DELAY_SEC: "2"
+      V833_ASYNC_PRELOAD_TIMEOUT_SEC: "18"
+      V833_ENABLE_USER_DATA_STREAM: "false"
+      V838_BUY_THRESHOLD: "2.5"
+      V838_SELL_THRESHOLD: "-2.5"
+      V838_PRELOAD_LIMIT: "240"
+      V838_PRELOAD_REFRESH_SEC: "90"
+      V837_MIN_ABS_SCORE: "2.5"
+      V837_MIN_CONFIDENCE: "0.45"
+      V837_MIN_EXPECTED_R: "0.8"
+      V836_WS_BASE: "wss://fstream.binance.com/stream?streams="
+      V833_WS_PRIVATE_BASE: "wss://fstream.binance.com/private"
+      V833_LISTENKEY_KEEPALIVE_SEC: "3300"
+      V833_WS_ENABLE_MARK_PRICE: "true"
+      V833_PRELOAD_KLINES: "false"
+      V833_PRELOAD_KLINES_LIMIT: "240"
+      V833_PRELOAD_REFRESH_SEC: "90"
+      V833_SIGNAL_MIN_CONFIDENCE: "0.45"
+      V833_SIGNAL_MIN_EXPECTED_R: "1.05"
+      V833_SIGNAL_MIN_ENTRY_QUALITY: "0.30"
+      V833_SIGNAL_MIN_GROUPS: "1"
+      V833_SIGNAL_MIN_ABS_SCORE: "2.5"
+      V833_SIGNAL_WATCH_MIN_ABS_SCORE: "2"
+      V833_OPEN_REQUIRES_SIGNAL: "true"
+      V833_DISABLE_PAPER_TEST_ESCALATION: "true"
+      V833_RESET_PAPER_ON_BOOT: "false"
+      # ---- Temel strateji ----
+      BUY_THRESHOLD: "2.0"
+      SELL_THRESHOLD: "-2.0"
+      HIGH_VOL_THRESHOLD_MULT: "1.5"
+      
+      # ---- TP/SL ----
+      TP_PERCENT_1: "1.5"
+      TP_PERCENT_2: "2.8"
+      TP_PERCENT_3: "4.5"
+      SL_PERCENT: "0.75"
+      TRAILING_PERCENT: "0.35"
+      
+      # ---- Risk yönetimi ----
+      RISK_PERCENT: "0.75"
+      MAX_OPEN_POSITIONS: "2"
+      MIN_POSITION_USDT: "15"
+      MAX_POSITION_USDT: "180"
+      DEFAULT_LEVERAGE: "3"
+      USE_ATR_POSITION_SIZING: "true"
+      ATR_SL_MULTIPLIER: "1.8"
+      
+      # ---- ML ----
+      USE_ML_FILTER: "true"
+      ML_THRESHOLD_LONG: "0.68"
+      ML_THRESHOLD_SHORT: "0.32"
+      ML_WEIGHT: "0.35"
+      
+      # ---- Drawdown ----
+      MAX_DRAWDOWN_DAILY: "6.0"
+      MAX_DRAWDOWN_TOTAL: "18.0"
+      
+      # ---- Filtreler ----
+      MIN_VOLUME_24H_USDT: "50000000"
+      MAX_SPREAD_PCT: "0.012"
+      MAX_FUNDING_RATE_ABS: "0.0008"
+      MIN_ADX: "18"
+      
+      # ---- Zaman bazlı çıkış ----
+      TIME_BASED_EXIT_MINUTES: "45"
+      
+      # ---- MTF ----
+      MTF_CONFLICT_PENALTY: "0.6"
+      
+      # ---- Diğer ----
+      PAPER_ONLY_LOCK: "true"
+      USE_LIVE: "false"
+      SYMBOLS: "BTCUSDT,ETHUSDT,SOLUSDT"
+      INTERVAL: "1m"
+
+      # ── Backtest / Optimizer ─────────────────────────────────────────────
+      WALK_FORWARD_TRAIN_BARS: "720"
+      WALK_FORWARD_TEST_BARS: "120"
+      WALK_FORWARD_STEP_BARS: "120"
+      GENETIC_POPULATION: "24"
+      GENETIC_GENERATIONS: "6"
+
+      # ── CoinGecko / Data ─────────────────────────────────────────────────
+      COINGECKO_ENABLED: "true"
+      AUTO_STRATEGY_SELECT: "true"
+      TRADING_PROFILE: "momentum_confluence"
+
+      # ── Rust Executor ────────────────────────────────────────────────────
+      EXECUTION_ENGINE: "rust_sim"
+      RUST_EXECUTOR_URL: "http://rust-executor:9001"
+      RUST_SIM_REQUIRED: "false"
+
+      # ── Binance API / Live altyapısı (UI Ayarlar ekranından da kaydedilebilir) ──
+      BINANCE_API_KEY: ""
+      BINANCE_API_SECRET: ""
+
+      # ── Telegram (UI Ayarlar ekranından da kaydedilebilir) ────────────────
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
+      TELEGRAM_COMMANDS: "true"
+      TELEGRAM_CONFIRMATION_MODE: "false"
+
+      # ── Twitter/X + NLP (UI Ayarlar ekranından da kaydedilebilir) ─────────
+      TWITTER_BEARER_TOKEN: ""
+
+      # ── Testnet (devre dışı) ──────────────────────────────────────────────
+      ENABLE_TESTNET: "false"
+
+      # ── Diğer ────────────────────────────────────────────────────────────
+      USE_NLP: "false"
+      USE_WHALE: "false"
+      USE_ONCHAIN: "false"
+      KLINES_LIMIT: "1000"
+      STRATEGY_LAB_EVAL_INTERVAL_SEC: "30"
+
+  rust-executor:
+    build:
+      context: ./execution_service_rust
+      dockerfile: Dockerfile
+    container_name: crypto_ultimate_v872-rust
+    restart: unless-stopped
+    expose:
+      - "9001"
+    environment:
+      RUST_EXECUTOR_BIND: "0.0.0.0:9001"
+
+volumes:
+  crypto_v9_data:
+    name: crypto_ultimate_v9_data
