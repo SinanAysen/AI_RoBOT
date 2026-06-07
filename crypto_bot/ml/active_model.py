@@ -4,7 +4,7 @@ import os
 import numpy as np
 import tensorflow as tf
 from app_state import APP_STATE
-from crypto_bot.config.optimized_config import MODEL_PATH, USE_ML_FILTER, ML_THRESHOLD_LONG, ML_THRESHOLD_SHORT, ML_WEIGHT
+from crypto_bot.optimized_config import MODEL_PATH, USE_ML_FILTER, ML_THRESHOLD_LONG, ML_THRESHOLD_SHORT, ML_WEIGHT
 
 _model = None
 _model_loaded = False

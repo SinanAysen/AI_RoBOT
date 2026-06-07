@@ -1,9 +1,7 @@
 # crypto_bot/api/routes_v850.py
-import os
 import time
 import asyncio
 import pandas as pd
-import requests
 from fastapi import APIRouter, Request
 
 try:
@@ -15,26 +13,9 @@ from crypto_bot.backtest.engine import backtest_ohlc
 from crypto_bot.execution.live import live_executor, BINANCE_API_KEY, ENABLE_TESTNET
 from crypto_bot.radar.optimized_radar import refresh_optimized_radar
 from crypto_bot.config import BUY_THRESHOLD, SELL_THRESHOLD
+from crypto_bot.shared.binance_client import fetch_klines
 
 router = APIRouter(prefix="/api/v850", tags=["v850_ultimate"])
-
-def fetch_klines(symbol: str, limit: int = 500) -> pd.DataFrame:
-    # Prefer Binance USD-M Futures data so every UI-selected futures symbol also works in the WebSocket stream.
-    last_error = None
-    REST_BASE_FUTURES = os.getenv("REST_BASE_FUTURES", "https://fapi.binance.com")
-    REST_BASE_SPOT = "https://api.binance.com"
-    clamped_limit = min(limit, 1000)
-    for base, path in [(REST_BASE_FUTURES, "/fapi/v1/klines"), (REST_BASE_SPOT, "/api/v3/klines")]:
-        try:
-            r = requests.get(f"{base}{path}", params={"symbol": symbol.upper().strip(), "interval": "1m", "limit": clamped_limit}, timeout=15)
-            r.raise_for_status()
-            return pd.DataFrame([{
-                "time": pd.to_datetime(x[0], unit="ms"), "open": float(x[1]), "high": float(x[2]), "low": float(x[3]),
-                "close": float(x[4]), "volume": float(x[5]), "taker_buy_base": float(x[9]), "taker_buy_quote": float(x[10])
-            } for x in r.json()])
-        except Exception as e:
-            last_error = e
-    raise RuntimeError(f"kline_fetch_failed:{symbol}:{last_error}")
 
 @router.get("/reverse/status")
 async def reverse_status(symbol: str):

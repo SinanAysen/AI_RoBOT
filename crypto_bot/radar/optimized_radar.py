@@ -1,8 +1,14 @@
 # crypto_bot/radar/optimized_radar.py
 import time
-import math
 from typing import Dict, List, Any
-from app_state import APP_STATE
+
+try:
+    from app_state import APP_STATE
+except ImportError:
+    from ..app_state import APP_STATE
+
+from ..shared.binance_client import fetch_24h_tickers_async
+
 
 def compute_radar_score(item: Dict[str, Any]) -> float:
     """Optimize edilmiş radar skorlama fonksiyonu"""
@@ -83,30 +89,24 @@ RADAR_MIN_SCORE = 2.5
 RADAR_TOP_N = 12
 RADAR_CACHE_SEC = 45
 
+
 async def refresh_optimized_radar():
     """Optimize edilmiş radar yenileme – Binance 24h ticker kullanır"""
-    import aiohttp
-    async with aiohttp.ClientSession() as session:
-        async with session.get("https://fapi.binance.com/fapi/v1/ticker/24hr") as resp:
-            data = await resp.json()
-            if not isinstance(data, list):
-                return
-            scored = []
-            for item in data:
-                if not item["symbol"].endswith("USDT"):
-                    continue
-                score = compute_radar_score(item)
-                if score >= RADAR_MIN_SCORE:
-                    scored.append({
-                        "symbol": item["symbol"],
-                        "price": float(item["lastPrice"]),
-                        "change24h_pct": float(item["priceChangePercent"]),
-                        "volume_24h_usdt": float(item["quoteVolume"]),
-                        "volatility_pct": ((float(item["highPrice"]) - float(item["lowPrice"])) / float(item["lowPrice"])) * 100,
-                        "funding_rate": float(item.get("lastFundingRate", 0)),
-                        "score": score,
-                        "decision": "trade" if score >= 3.0 else "wait"
-                    })
-            scored.sort(key=lambda x: x["score"], reverse=True)
-            APP_STATE.radar_symbols = scored[:RADAR_TOP_N]
-            APP_STATE.radar_last_refresh_at = time.time()
+    tickers = await fetch_24h_tickers_async()
+    scored = []
+    for item in tickers:
+        score = compute_radar_score(item)
+        if score >= RADAR_MIN_SCORE:
+            scored.append({
+                "symbol": item["symbol"],
+                "price": float(item["lastPrice"]),
+                "change24h_pct": float(item["priceChangePercent"]),
+                "volume_24h_usdt": float(item["quoteVolume"]),
+                "volatility_pct": ((float(item["highPrice"]) - float(item["lowPrice"])) / float(item["lowPrice"])) * 100,
+                "funding_rate": float(item.get("lastFundingRate", 0)),
+                "score": score,
+                "decision": "trade" if score >= 3.0 else "wait"
+            })
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    APP_STATE.radar_symbols = scored[:RADAR_TOP_N]
+    APP_STATE.radar_last_refresh_at = time.time()

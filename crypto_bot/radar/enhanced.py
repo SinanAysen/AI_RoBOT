@@ -1,6 +1,4 @@
 # crypto_bot/radar/enhanced.py
-import asyncio
-import aiohttp
 import time
 from typing import List, Dict
 
@@ -9,11 +7,8 @@ try:
 except ImportError:
     from ..app_state import APP_STATE
 
-async def fetch_24h_tickers() -> List[Dict]:
-    async with aiohttp.ClientSession() as session:
-        async with session.get("https://fapi.binance.com/fapi/v1/ticker/24hr") as resp:
-            data = await resp.json()
-            return [item for item in data if item["symbol"].endswith("USDT")]
+from ..shared.binance_client import fetch_24h_tickers_async
+
 
 def compute_radar_score(item: Dict) -> float:
     volume = float(item["quoteVolume"])
@@ -26,8 +21,9 @@ def compute_radar_score(item: Dict) -> float:
     volatility_score = 2.0 if 4 <= volatility <= 10 else -1.0
     return volume_score + change_score + volatility_score
 
+
 async def refresh_radar():
-    tickers = await fetch_24h_tickers()
+    tickers = await fetch_24h_tickers_async()
     scored = []
     for t in tickers:
         score = compute_radar_score(t)
