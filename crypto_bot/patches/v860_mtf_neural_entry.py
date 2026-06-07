@@ -10,16 +10,7 @@ import time
 import numpy as np
 from typing import Dict, Any
 
-# Reversal eşiği (mevcut skorun %70'i)
-REVERSAL_THRESHOLD = 0.7
-
-def should_reverse(current_side, new_side, current_score, new_score):
-    if current_side == new_side: return False
-    if current_side == "long" and new_side == "short":
-        return new_score > abs(current_score) * REVERSAL_THRESHOLD
-    if current_side == "short" and new_side == "long":
-        return new_score > abs(current_score) * REVERSAL_THRESHOLD
-    return False
+from crypto_bot.shared.reversal import should_reverse
 
 # Mevcut fonksiyonları sakla
 _original_process_signal = None
@@ -102,7 +93,7 @@ def apply_patch():
         final_score *= conflict_penalty
         
         # 6. Yön tespiti (threshold 2.0)
-        from crypto_bot.config.optimized_config import BUY_THRESHOLD, SELL_THRESHOLD
+        from crypto_bot.optimized_config import BUY_THRESHOLD, SELL_THRESHOLD
         side = "long" if final_score >= BUY_THRESHOLD else "short" if final_score <= SELL_THRESHOLD else "none"
         
         blockers = []

@@ -64,14 +64,13 @@ except ImportError:
             def record_open(self, *args, **kwargs): pass
             def record_close(self, *args, **kwargs): pass
 
-# ---------- Helper to find functions dynamically ----------
+from crypto_bot.shared.module_resolver import get_func
+from crypto_bot.shared.reversal import should_reverse
+from crypto_bot.shared.position_sizing import calculate_position_size as _shared_position_size
+
+
 def get_global_func(name: str):
-    import sys
-    for mod_name in ["crypto_ultimate_v6", "_combined_test"]:
-        mod = sys.modules.get(mod_name)
-        if mod is not None and hasattr(mod, name):
-            return getattr(mod, name)
-    return None
+    return get_func(name, ["crypto_ultimate_v6", "_combined_test"])
 
 # ---------- 1. AKTİF ML ----------
 try:
@@ -128,16 +127,7 @@ class IndicatorStore:
 indicator_store = IndicatorStore()
 
 # ---------- 3. REVERSAL MEKANİZMASI ----------
-REVERSAL_THRESHOLD = 0.7   # yeni sinyal şiddeti / mevcut pozisyon şiddeti oranı
-
-def should_reverse(current_side: str, new_side: str, current_score: float, new_score: float) -> bool:
-    if current_side == new_side:
-        return False
-    if current_side == "long" and new_side == "short":
-        return new_score > abs(current_score) * REVERSAL_THRESHOLD
-    if current_side == "short" and new_side == "long":
-        return new_score > abs(current_score) * REVERSAL_THRESHOLD
-    return False
+# should_reverse is now imported from crypto_bot.shared.reversal
 
 # ---------- 4. MTF ÇATIŞMA YÖNETİMİ ----------
 MTF_HIGHER_TFS = ["1h", "4h"]
@@ -177,26 +167,17 @@ def compute_order_flow(df: pd.DataFrame) -> Dict[str, float]:
 
 # ---------- 6. DİNAMİK RİSK (ATR + Korelasyon) ----------
 def dynamic_position_size(price: float, atr: float, side: str, equity: float, open_positions: dict) -> float:
-    base_risk = RISK_PERCENT / 100.0
-    if USE_ATR_POSITION_SIZING and atr > 0:
-        sl_distance = atr * ATR_SL_MULTIPLIER
-    else:
-        sl_distance = price * (SL_PERCENT / 100.0)
-    if sl_distance <= 0:
-        return 0.0
-    risk_amount = equity * base_risk
-    position_value = (risk_amount / sl_distance) * price
-    position_value = min(position_value, MAX_POSITION_USDT)
-    position_value = max(position_value, MIN_POSITION_USDT)
-
-    # Korelasyon düzeltmesi
-    corr_penalty = 1.0
-    if len(open_positions) > 0:
-        # basit: her açık pozisyon için %15 azalt
-        corr_penalty = max(0.5, 1.0 - 0.15 * len(open_positions))
-    position_value *= corr_penalty
-
-    return position_value / price
+    return _shared_position_size(
+        price, atr, side, equity,
+        risk_percent=RISK_PERCENT,
+        use_atr=USE_ATR_POSITION_SIZING,
+        atr_sl_multiplier=ATR_SL_MULTIPLIER,
+        sl_percent=SL_PERCENT,
+        max_position_usdt=MAX_POSITION_USDT,
+        min_position_usdt=MIN_POSITION_USDT,
+        open_positions=open_positions,
+        correlation_penalty_per_position=0.15,
+    )
 
 # ---------- 7. KAYIP ÖNLEYİCİ TRAIL (Loss Prevention Trail) ----------
 def loss_prevention_trail(entry: float, current: float, side: str, loss_threshold: float = 0.005) -> Optional[float]:

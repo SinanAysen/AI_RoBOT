@@ -4,11 +4,15 @@ from typing import Dict, List, Any
 from collections import deque
 import numpy as np
 
+from ..shared.binance_client import fetch_klines
+from ..shared.module_resolver import get_func
+
 # Önbellek (60 saniye)
 _mtf_cache: Dict[str, Dict[str, Any]] = {}
 _MTF_TFS = ["5m", "15m", "1h", "4h"]
 _MTF_WEIGHTS = {"5m": 0.20, "15m": 0.30, "1h": 0.30, "4h": 0.20}
 _CONFLICT_PENALTY = 0.6
+
 
 async def mtf_breakdown(symbol: str, df_1m: Any) -> Dict[str, Any]:
     """MTF skoru + uyum analizi (asenkron, cache'li)"""
@@ -23,41 +27,19 @@ async def mtf_breakdown(symbol: str, df_1m: Any) -> Dict[str, Any]:
     
     for tf in _MTF_TFS:
         try:
-            # Dynamic lookups
-            import sys
-            fetch_fn = None
-            for mod_name in ["_combined_test", "crypto_ultimate_v6", "crypto_bot.api.routes_v850"]:
-                mod = sys.modules.get(mod_name)
-                if mod and hasattr(mod, "fetch_klines_for_interval"):
-                    fetch_fn = getattr(mod, "fetch_klines_for_interval")
-                    break
-                elif mod and hasattr(mod, "fetch_klines"):
-                    fetch_fn = getattr(mod, "fetch_klines")
-                    break
-            
-            if not fetch_fn:
-                # Direct requests fallback
-                import requests
-                import pandas as pd
-                def fetch_fallback(sym, interval, limit=200):
-                    r = requests.get("https://fapi.binance.com/fapi/v1/klines", params={"symbol": sym, "interval": interval, "limit": limit}, timeout=15)
-                    r.raise_for_status()
-                    return pd.DataFrame([{
-                        "time": pd.to_datetime(x[0], unit="ms"), "open": float(x[1]), "high": float(x[2]), "low": float(x[3]), "close": float(x[4]), "volume": float(x[5])
-                    } for x in r.json()])
-                fetch_fn = fetch_fallback
+            # Use shared klines fetcher (with module-level fallback for legacy)
+            fetch_fn = get_func("fetch_klines_for_interval", ["_combined_test", "crypto_ultimate_v6", "crypto_bot.api.routes_v850"])
+            if fetch_fn is None:
+                fetch_fn = get_func("fetch_klines", ["_combined_test", "crypto_ultimate_v6", "crypto_bot.api.routes_v850"])
+            if fetch_fn is None:
+                fetch_fn = lambda sym, interval, limit=200: fetch_klines(sym, interval, limit)
             
             df = fetch_fn(symbol, tf, limit=200)
             if df is None or len(df) < 50:
                 continue
             
             # consensus_score dynamic lookup
-            consensus_fn = None
-            for mod_name in ["_combined_test", "crypto_ultimate_v6", "crypto_bot.signals.consensus"]:
-                mod = sys.modules.get(mod_name)
-                if mod and hasattr(mod, "consensus_score"):
-                    consensus_fn = getattr(mod, "consensus_score")
-                    break
+            consensus_fn = get_func("consensus_score", ["_combined_test", "crypto_ultimate_v6", "crypto_bot.signals.consensus"])
             
             if consensus_fn:
                 score = consensus_fn(df)

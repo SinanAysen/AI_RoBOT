@@ -1,20 +1,21 @@
 # signals/reversal.py
 import numpy as np
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 try:
-    from app_state import APP_STATE
-    from utils import safe_float
+    from ..app_state import APP_STATE
+    from ..utils import safe_float
 except ImportError:
     try:
-        from ..app_state import APP_STATE
-        from ..utils import safe_float
+        from app_state import APP_STATE
+        from utils import safe_float
     except ImportError:
-        # Fallback placeholders if needed for tests
         APP_STATE = None
+        from crypto_bot.shared.env_helpers import env_float as _ef
         def safe_float(x, default=0.0):
             try: return float(x)
-            except: return default
+            except (TypeError, ValueError): return default
+
 
 class ReversalDetector:
     """
@@ -27,7 +28,6 @@ class ReversalDetector:
 
         # support both dict and pandas DataFrame
         if isinstance(df, dict):
-            # Convert simple dict lists to np arrays
             close = np.array(df.get("close", []))
             rsi = np.array(df.get("rsi", [])) if "rsi" in df else None
             macd_hist = np.array(df.get("macd_hist", [])) if "macd_hist" in df else None
@@ -42,7 +42,6 @@ class ReversalDetector:
         if position_side == "long" and len(close) >= 20:
             price_lows = close[-20:]
             rsi_lows = rsi[-20:] if rsi is not None else None
-            # basit divergence kontrolü
             if rsi_lows is not None and len(rsi_lows) >= 20:
                 price_low_idx = np.argmin(price_lows)
                 rsi_low_val = rsi_lows[price_low_idx]

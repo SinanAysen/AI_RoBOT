@@ -1,21 +1,6 @@
 import os
 from .utils import safe_float
-
-def env_float(key: str, default: float) -> float:
-    try:
-        return float(os.getenv(key, str(default)))
-    except:
-        return default
-
-def env_int(key: str, default: int) -> int:
-    try:
-        return int(os.getenv(key, str(default)))
-    except:
-        return default
-
-def env_bool(key: str, default: bool = False) -> bool:
-    val = os.getenv(key, str(default)).lower()
-    return val in ("1", "true", "yes", "on")
+from .shared.env_helpers import env_float, env_int, env_bool
 
 # ---- Binance Futures ----
 REST_BASE_FUTURES = os.getenv("REST_BASE_FUTURES", "https://fapi.binance.com")
