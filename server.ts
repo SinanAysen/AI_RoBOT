@@ -6601,11 +6601,49 @@ const activeBackgroundCockpitSingle = new Set<string>();
 let activeBackgroundCockpitMulti = false;
 const activeBackgroundScoreAnalysis = new Set<string>();
 
+// ---------- SECURITY: Auth middleware & helpers ----------
+const API_AUTH_TOKEN = process.env.API_AUTH_TOKEN || '';
+
+function requireAuth(req: any, res: any, next: any) {
+    if (!API_AUTH_TOKEN) return next(); // auth disabled if no token configured
+    const header = req.headers['authorization'] || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    if (token === API_AUTH_TOKEN) return next();
+    return res.status(401).json({ ok: false, error: 'unauthorized' });
+}
+
+const VALID_SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
+function sanitizeSymbol(raw: string | undefined, fallback: string = 'BTCUSDT'): string {
+    const s = (raw || fallback).toUpperCase().trim();
+    return VALID_SYMBOL_RE.test(s) ? s : fallback;
+}
+
+function maskSecret(value: string | undefined): string {
+    if (!value) return '';
+    if (value.length <= 8) return '****';
+    return value.slice(0, 4) + '****' + value.slice(-4);
+}
+
+function sanitizeSettingsForResponse(s: any): any {
+    const clone = JSON.parse(JSON.stringify(s));
+    if (clone?.integrations?.binance) {
+        clone.integrations.binance.api_key = maskSecret(clone.integrations.binance.api_key);
+        clone.integrations.binance.api_secret = maskSecret(clone.integrations.binance.api_secret);
+    }
+    if (clone?.integrations?.telegram?.bot_token) {
+        clone.integrations.telegram.bot_token = maskSecret(clone.integrations.telegram.bot_token);
+    }
+    if (clone?.integrations?.twitter?.bearer_token) {
+        clone.integrations.twitter.bearer_token = maskSecret(clone.integrations.twitter.bearer_token);
+    }
+    return clone;
+}
+
 // ---------- EXPRESS ROUTES ----------
 app.use(express.json());
 
 app.get('/api/v833/version', (_, res) => res.json({ ok: true, version: state.version }));
-app.get('/api/v833/settings', (_, res) => res.json(settings));
+app.get('/api/v833/settings', (_, res) => res.json(sanitizeSettingsForResponse(settings)));
 
 app.get('/api/v833/ws/status', (_, res) => {
     const rawSubs = typeof activeSubscriptions !== 'undefined' ? Array.from(activeSubscriptions) : [];
@@ -6780,8 +6818,8 @@ app.get('/api/v833/radar', (_, res) => {
     });
 });
 
-app.post('/api/v833/select_symbol', (req, res) => {
-    const symbol = req.query.symbol as string || req.body?.symbol || 'BTCUSDT';
+app.post('/api/v833/select_symbol', requireAuth, (req, res) => {
+    const symbol = sanitizeSymbol(req.query.symbol as string || req.body?.symbol, 'BTCUSDT');
     state.symbol = symbol;
     
     if (!state.multi_coin_slots) {
@@ -6861,7 +6899,11 @@ app.get('/api/v833/heatmap', (_, res) => {
     }
     res.json({ ok: true, heatmap: results });
 });
-app.post('/api/v833/settings/section/:section', (req, res) => {
+app.post('/api/v833/settings/section/:section', requireAuth, (req, res) => {
+    const allowedSections = ['integrations', 'trading', 'strategies'];
+    if (!allowedSections.includes(req.params.section)) {
+        return res.status(400).json({ ok: false, error: 'invalid_section' });
+    }
     settings[req.params.section] = { ...settings[req.params.section], ...req.body.data };
     saveSettingsToFile();
     if (req.params.section === 'integrations') {
@@ -6873,14 +6915,14 @@ app.post('/api/v833/settings/section/:section', (req, res) => {
             klineCache.clear();
         }
     }
-    res.json({ ok: true, settings });
+    res.json({ ok: true, settings: sanitizeSettingsForResponse(settings) });
 });
-app.post('/api/v833/settings/strategy/:strategyId', (req, res) => {
+app.post('/api/v833/settings/strategy/:strategyId', requireAuth, (req, res) => {
     settings.strategies[req.params.strategyId] = { ...settings.strategies[req.params.strategyId], ...req.body.data };
     saveSettingsToFile();
-    res.json({ ok: true, settings });
+    res.json({ ok: true, settings: sanitizeSettingsForResponse(settings) });
 });
-app.post('/api/v833/settings/toggle_auto_strategy', (req, res) => {
+app.post('/api/v833/settings/toggle_auto_strategy', requireAuth, (req, res) => {
     if (settings.trading) {
         settings.trading.auto_strategy = req.body?.enabled ?? !settings.trading.auto_strategy;
         saveSettingsToFile();
@@ -8093,7 +8135,7 @@ app.get('/api/v833/cockpit_multi', async (req, res) => {
     return res.json(fallback);
 });
 
-app.post('/api/v833/kill_switch', (req: any, res: any) => {
+app.post('/api/v833/kill_switch', requireAuth, (req: any, res: any) => {
     const { action, reason } = req.body || {};
     if (action === 'trigger') {
         setKillSwitch(reason || 'manual_override');
@@ -8128,7 +8170,7 @@ app.post('/api/v833/kill_switch', (req: any, res: any) => {
     return res.json({ ok: true, kill_switch: false, reset_health: resetHealth });
 });
 
-app.post('/api/v833/reset_stats', (req: any, res: any) => {
+app.post('/api/v833/reset_stats', requireAuth, (req: any, res: any) => {
     state.balance = 1000;
     state.initial_balance = 1000;
     state.total_pnl = 0;
@@ -8323,7 +8365,7 @@ app.get('/api/ui/radar_lite', async (_, res) => {
     res.json({ items: cachedRadar.slice(0, 45), all_symbols: cachedAllSymbols, count: cachedRadar.length, source: 'binance_radar_strategy_aware_cache', scanning: isRadarScanning });
 });
 
-app.post('/api/v833/strategy', (req, res) => { 
+app.post('/api/v833/strategy', requireAuth, (req, res) => { 
     settings.trading.active_strategy = req.body.strategy; 
     if (settings.trading) {
         settings.trading.auto_strategy = req.body.strategy === 'auto_router_v833';
@@ -8331,7 +8373,7 @@ app.post('/api/v833/strategy', (req, res) => {
     saveSettingsToFile(); 
     res.json({ ok: true }); 
 });
-app.post('/api/v833/start', async (req, res) => {
+app.post('/api/v833/start', requireAuth, async (req, res) => {
     state.trading_enabled = true;
     const isLive = checkIsLive();
     
@@ -8387,7 +8429,7 @@ app.post('/api/v833/start', async (req, res) => {
     });
 });
 
-app.post('/api/v833/multi/scan', async (req, res) => {
+app.post('/api/v833/multi/scan', requireAuth, async (req, res) => {
     try {
         // En güncel gösterge ve skorları hesaplamak için radarı çalıştırıyoruz
         await runRadarScan();
@@ -8421,7 +8463,7 @@ app.post('/api/v833/multi/scan', async (req, res) => {
     }
 });
 
-app.post('/api/v833/multi/launch', async (req, res) => {
+app.post('/api/v833/multi/launch', requireAuth, async (req, res) => {
     const { symbols } = req.body;
     if (!Array.isArray(symbols) || symbols.length === 0) {
         return res.status(400).json({ error: "Lütfen başlatmak için en az 1 sembol belirtin." });
@@ -8471,7 +8513,7 @@ app.post('/api/v833/multi/launch', async (req, res) => {
     res.json({ ok: true, slots: state.multi_coin_slots });
 });
 
-app.post('/api/v833/slots/control', async (req, res) => {
+app.post('/api/v833/slots/control', requireAuth, async (req, res) => {
     const { index, action, symbol } = req.body;
     if (typeof index !== 'number' || index < 0 || index >= 3) {
         return res.status(400).json({ error: "Invalid slot index" });
@@ -8528,7 +8570,7 @@ app.post('/api/v833/slots/control', async (req, res) => {
     res.json({ ok: true, slots: state.multi_coin_slots });
 });
 
-app.post('/api/v833/stop', (req, res) => { 
+app.post('/api/v833/stop', requireAuth, (req, res) => { 
     state.trading_enabled = false; 
     if (settings.trading?.multi_coin_mode) {
         if (state.multi_coin_slots) {
@@ -8578,7 +8620,7 @@ app.post('/api/v833/stop', (req, res) => {
         saveRuntimeState();
     })();
 });
-app.post('/api/ui/close_side', async (req, res) => { 
+app.post('/api/ui/close_side', requireAuth, async (req, res) => { 
     const isAll = req.body?.side === 'all';
     const sym = req.body?.symbol || state.symbol; 
     let price = state.price; 
@@ -8620,8 +8662,11 @@ app.post('/api/ui/close_side', async (req, res) => {
     }
     res.json({ ok: true }); 
 });
-app.post('/api/ui/debug_test_signal', async (req, res) => { 
-    const s = ((req.body?.symbol as string) || state.symbol || 'BTCUSDT').toUpperCase();
+app.post('/api/ui/debug_test_signal', requireAuth, async (req, res) => { 
+    if (checkIsLive()) {
+        return res.status(403).json({ ok: false, error: 'debug_test_signal is disabled in live mode' });
+    }
+    const s = sanitizeSymbol(req.body?.symbol as string, state.symbol || 'BTCUSDT');
     lastManualCloseMap.delete(s);
     let testPrice = state.prices.get(s) || (s === state.symbol ? state.price : 0) || 0;
     const hadNoDirectPrice = (testPrice <= 0);

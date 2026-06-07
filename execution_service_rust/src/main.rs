@@ -34,9 +34,11 @@ fn read_request(stream: &mut TcpStream) -> (String, String, Vec<u8>) {
 }
 
 fn respond(stream: &mut TcpStream, status: &str, body: &str) {
+    let allowed_origin = std::env::var("CORS_ALLOWED_ORIGIN").unwrap_or_else(|_| "http://localhost:3000".to_string());
     let resp = format!(
-        "HTTP/1.1 {}\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 {}\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         status,
+        allowed_origin,
         body.as_bytes().len(),
         body
     );
