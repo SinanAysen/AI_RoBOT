@@ -1,4 +1,7 @@
-from fastapi import APIRouter
+import os
+import re
+from fastapi import APIRouter, Depends, HTTPException, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.version import get_app_version
 from app.core.settings import settings
 from app.services.price_resolver import price_resolver
@@ -7,6 +10,20 @@ from app.services.ws_manager import ws_manager
 from app_state import APP_STATE
 from strategy.adaptive_engine import score_log_and_attach_tf
 from strategy.tf_inference import tf_ensemble
+
+_bearer_scheme = HTTPBearer(auto_error=False)
+_API_AUTH_TOKEN = os.getenv("API_AUTH_TOKEN", "")
+_VALID_SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,20}$")
+
+def _require_auth(credentials: HTTPAuthorizationCredentials = Security(_bearer_scheme)):
+    if not _API_AUTH_TOKEN:
+        return
+    if not credentials or credentials.credentials != _API_AUTH_TOKEN:
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+def _sanitize_symbol(raw: str, fallback: str = "BTCUSDT") -> str:
+    s = (raw or fallback).upper().strip()
+    return s if _VALID_SYMBOL_RE.match(s) else fallback
 
 router = APIRouter()
 
@@ -41,17 +58,17 @@ def verify(symbol: str = 'AUTO'):
     blockers = [b for b in [('price_missing' if not is_price_ok else None), ('ws_disconnected' if not ws_ok else None)] if b]
     return {'ok': ok, 'blockers': blockers, 'issues': blockers, 'price': price, 'price_source': source, 'ws': ws_state.to_dict(), 'tf': getattr(APP_STATE, "tf_outputs", {}), 'version': get_app_version()}
 
-@router.post('/api/v833/start')
+@router.post('/api/v833/start', dependencies=[Depends(_require_auth)])
 async def start(symbol: str = 'AUTO'):
     await ws_manager.start()
     return {'ok': True, 'symbol': symbol, 'ws': ws_state.to_dict(), 'version': get_app_version()}
 
-@router.post('/api/v833/stop')
+@router.post('/api/v833/stop', dependencies=[Depends(_require_auth)])
 async def stop():
     await ws_manager.stop()
     return {'ok': True, 'ws': ws_state.to_dict(), 'version': get_app_version()}
 
-@router.post('/api/v833/score')
+@router.post('/api/v833/score', dependencies=[Depends(_require_auth)])
 def score(symbol: str = 'AUTO'):
     active = _active(symbol)
     price, source = price_resolver.get_price_with_fallback(active, rest_price=None, ws_status=ws_state.status)

@@ -1,10 +1,26 @@
 # crypto_bot/api/routes_v850.py
 import os
+import re
 import time
 import asyncio
 import pandas as pd
 import requests
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+_bearer_scheme = HTTPBearer(auto_error=False)
+_API_AUTH_TOKEN = os.getenv("API_AUTH_TOKEN", "")
+_VALID_SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,20}$")
+
+def _require_auth(credentials: HTTPAuthorizationCredentials = Security(_bearer_scheme)):
+    if not _API_AUTH_TOKEN:
+        return  # auth disabled
+    if not credentials or credentials.credentials != _API_AUTH_TOKEN:
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+def _sanitize_symbol(raw: str, fallback: str = "BTCUSDT") -> str:
+    s = (raw or fallback).upper().strip()
+    return s if _VALID_SYMBOL_RE.match(s) else fallback
 
 try:
     from app_state import APP_STATE
@@ -48,8 +64,9 @@ async def reverse_status(symbol: str):
         "score": pos.get("entry_score")
     }
 
-@router.post("/reverse/force")
+@router.post("/reverse/force", dependencies=[Depends(_require_auth)])
 async def force_reverse(symbol: str, request: Request):
+    symbol = _sanitize_symbol(symbol)
     data = await request.json()
     new_side = data.get("side")
     if new_side not in ("long", "short"):
@@ -72,8 +89,9 @@ async def force_reverse(symbol: str, request: Request):
     }
     return {"status": "reversed", "new_side": new_side}
 
-@router.post("/backtest/run")
+@router.post("/backtest/run", dependencies=[Depends(_require_auth)])
 async def run_backtest(symbol: str, days: int = 30):
+    symbol = _sanitize_symbol(symbol)
     try:
         df = fetch_klines(symbol, limit=days*1440)  # 1m
         from crypto_bot.signals.consensus import consensus_score
@@ -99,7 +117,7 @@ async def live_status():
         "open_positions": len(APP_STATE.open_positions)
     }
 
-@router.post("/radar/refresh")
+@router.post("/radar/refresh", dependencies=[Depends(_require_auth)])
 async def radar_refresh():
     await refresh_optimized_radar()
     return {"radar_symbols": APP_STATE.radar_symbols, "updated_at": APP_STATE.radar_last_refresh_at}

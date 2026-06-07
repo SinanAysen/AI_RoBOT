@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Build output
+dist/
+*.cjs
+*.cjs.map
+
+# Environment & secrets
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Runtime state (may contain sensitive trading data)
+settings_saved.json
+runtime_state_saved.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Rust build
+execution_service_rust/target/
+
+# TensorFlow model artifacts (keep models/ tracked, ignore temp)
+*.keras
+*.h5
+
+# Logs
+*.log
